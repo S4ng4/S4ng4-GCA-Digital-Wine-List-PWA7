@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Update bottle_image_url in data/wines.json from a (wine_name, wine_producer) -> url mapping."""
+
+import json
+import os
+
+# (wine_name, wine_producer) -> new bottle_image_url
+UPDATES = [
+    (("VINCENZO", "TREBBIANO*"), "https://icdn.bottlenose.wine/images/full/711905.png?min-w=200&min-h=200&fit=crop"),
+    (("CABERNET", "DIMAJO"), "https://www.liquorcave.com/cdn/shop/files/DiMajoNoranteCabernetSauvignonIgt750Ml_809x.png?v=1736012681"),
+    (("MONTEPULCIANO RISERVA", "DON LUIGI DIMAJO"), "https://www.dimajonorante.com/media/pages/wines/don-luigi/3730308174-1587729704/don-luigi.png"),
+    (("TINTILIA", "LAME DEL SORBO"), "https://images.vivino.com/thumbs/B_hEkU6vT1m-epIFWJ-VJA_pb_x600.png"),
+    (("FERRARI ROSE* 375ML", "FERRARI"), "https://www.ferraritrento.com/wp-content/uploads/2016/11/Ferrari-Rose_sdraiata.png"),
+    (("FERRARI BRUT*", "FERRARI"), "https://www.ferraritrento.com/wp-content/uploads/2016/11/Ferrari-Brut_sdraiata.png"),
+    (("FERRARI BRUT", "FERRARI"), "https://www.ferraritrento.com/wp-content/uploads/2016/11/Ferrari-Brut_sdraiata.png"),
+    (("FERRARI PERLE BRUT*", "FERRARI"), "https://www.ferraritrento.com/wp-content/uploads/2016/11/3365.png"),
+    (("FERRARI PERLÉ BRUT", "FERRARI"), "https://www.ferraritrento.com/wp-content/uploads/2016/11/3365.png"),
+    (("FERRARI ROSÉ 375ML", "FERRARI"), "https://www.ferraritrento.com/wp-content/uploads/2016/11/Ferrari-Rose_sdraiata.png"),
+    (("PINOT GRIGIO", "GIRLAN"), "https://www.universalfws.com/wp-content/uploads/2024/09/8007813750872.webp"),
+    (("FRIULANO", "SCARBOLO*"), "https://images.vivino.com/thumbs/TsbjgVIyQIS4VT3cQvN1Og_pl_375x500.png"),
+    (("PINOT NOIR (RED ANGEL)", "JERMANN"), "https://images.vivino.com/thumbs/uAnIvDrCRTeDGlteyPprhg_pb_x960.png"),
+    (("PINOT NOIR", "JERMANN RED ANGEL*"), "https://images.vivino.com/thumbs/uAnIvDrCRTeDGlteyPprhg_pb_x960.png"),
+    (("REFOSCO", "LUISA"), "https://images.vivino.com/thumbs/oGGdU_sKR42eT37cwstRFA_pb_x600.png"),
+    (("RIBOLLA GIALLA", "JERMANN*"), "https://images.vivino.com/thumbs/LbcVdgD-Qd6RS7ZQ9MqhBw_pb_x960.png"),
+    (("PINOT GRIGIO", "JERMANN*"), "https://www.totalwine.com/dynamic/x1000,sq/images/95284750/95284750-1-fr.png"),
+    (("CHARDONNAY", "VIE DE ROMANS"), "https://images.vivino.com/thumbs/jvcZeP2PSnaWUDFC6T5vgg_pb_x600.png"),
+    (("REFOSCO", "VIE DI ROMANS"), "https://images.vivino.com/thumbs/c0GvjTHITb-ouPSlKUpczA_pb_x960.png"),
+    (("DREAMS", "JERMANN*"), "https://www.jermann.it/download/prodotti/60_foto_hd.jpg"),
+    (("VINATGE TUNINA", "JERMANN*"), "https://www.grandcruwijnen.nl/media/catalog/product/cache/6d4bbd5277b03e3b9295202df60ee46a/2/0/2021_Jermann_Vintage_Tunina_VeneziaGiulia.png"),
+    (("FRANCIACORTA BRUT", "BERLUCCHI*"), "https://images.vivino.com/thumbs/nuJVaPLCRPG-HCgbczuimw_pb_x960.png"),
+    (("FRANCIACORTA SATEN", "VIGNA DORATA*"), "https://images.vivino.com/thumbs/QyMybIDERFydi5ZXJrLHRw_pb_x600.png"),
+    (("FRANCIACORTA, CA' DEL BOSCO EXTRA BRUT 750ML*", "CA' DEL BOSCO"), "https://www.woodswholesalewine.com/cdn/shop/products/cvee_prestige.png?v=1531686540"),
+    (("FRANCIACORTA, CA' DEL BOSCO EXTRA BRUT 375ML*", "CA' DEL BOSCO"), "https://www.woodswholesalewine.com/cdn/shop/products/cvee_prestige.png?v=1531686540"),
+    (("FRANCIACORTA ROSATO, BELLAVISTA", "BELLAVISTA"), "https://winesfromitaly.com/cdn/shop/files/Rose_Brut_2020_Champagne_Method_by_BellaVista_in_Franciacorta_Tre_Bicchieri_by_Gambero_Rosso.png?v=1740509148"),
+    (("FRANCIACORTA BRUT, BELLAVISTA VINTAGE LA SCALA*", "BELLAVISTA"), "https://www.vinodoo.com/_next/image?url=https%3A%2F%2Fdeep-image-bucket.s3.amazonaws.com%2Fresult%2Fbellavista-franciacorta-teatro-alla-scala-brut-2013-bottiglia-750-ml.png&w=3840&q=75"),
+    (("FRANCIACORTA, CA' DEL BOSCO 'ANNAMARIA CLEMENTI'*", "CA' DEL BOSCO"), "https://www.vintagewinemerchants.com/cdn/shop/files/ca-del-bosco-cuvee-annamaria-clementi-large_900x.png?v=1731375546"),
+    (("BONARDA", "CASTELLO LUZZANO"), "https://images.vivino.com/thumbs/gj99Up8WQaqabZQ160dYrg_pb_x960.png"),
+    (("VALTELINA", "NINO NEGRI CRU: INFERNO"), "https://www.saratogawine.com/wp-content/uploads/2024/01/5036670-0-0.png"),
+    (("VALTELLINA SFURSAT", "RAINOLDI"), "https://www.xtrawine.com/cdn/shop/files/rainoldi-sfursat-di-valtellina-2021_52715_1_c3817b45-3a3f-46d8-8e03-50431dfbeead_grande.webp?v=1739351557"),
+    (("IL FARNETO", "GIANDON*"), "https://marmelo-kitchen.myshopify.com/cdn/shop/files/IMG_0371_1024x1024_2x_a737e2ba-9b09-4231-b054-018b1db77d85_grande.webp?v=1701895370"),
+    (("MALVASIA", "BUICOLLI PIACENTINI"), "https://d2j6dbq0eux0bg.cloudfront.net/images/17475030/4741334896.png"),
+    (("SET E MEZ", "FORTANA*"), "https://www.mariottivinidellesabbie.it/wp-content/uploads/2023/03/web-set-e-mez.png"),
+    (("SET E MEZZO", "FORTANA*"), "https://www.mariottivinidellesabbie.it/wp-content/uploads/2023/03/web-set-e-mez.png"),
+    (("PIGNOLETTO", "ORSI*"), "https://sipwines.shop/cdn/shop/products/PignolettoOrsiSanVito_grande.png?v=1632247290"),
+    (("MALVASIA", "BULLI*"), "https://images.vivino.com/thumbs/gZp85-HMT8KMcxsTwB6eTQ_pb_x960.png"),
+    (("LAMBRUSCO", "CLETO CHIARLI"), "https://www.saratogawine.com/wp-content/uploads/2024/01/4ee7f55.png"),
+    (("LAMBRUSCO", "MEDICI CONCERTO*"), "https://www.kobrandwineandspirits.com/wp-content/uploads/2016/02/med_concerto_btl_535px-1.png"),
+    (("SANGIOVESE ROMAGNOLO", "CHIARA CONDELLO*"), "https://chambersstwines.com/cdn/shop/files/Chiara-Condello-Sangiovese-bottle.png?v=1755099342"),
+    (("SANGIOVESE ROMAGNOLO RISERVA", "UMBERTO CESARI*"), "https://shop.umbertocesari.com/wp-content/uploads/2021/05/riserva-scontornato-410-x-1040.png"),
+    (("CILIEGIOLO", "BISSON*"), "https://images.vivino.com/thumbs/sLZcYnrZSg-5YakwREysBQ_pb_x960.png"),
+    (("PIGATO", "BRUNA*"), "https://cdn.vinissimus.com/img/unsafe/p385x/plain/local:///prfmtgrande/vi/bmaje23_anv800.png"),
+    (("ORMEASCO", "GUGLIERAME"), "https://images.vivino.com/thumbs/UY2Uo_5pTwWnY8cPMCLqwQ_pb_x600.png"),
+    (("ROSSESE DI DOLCEACQUA", "BERAGNA"), "https://images.vivino.com/thumbs/b5P3vtMJS_uaNrnjzrLo6g_pb_x960.png"),
+    (("ASSISI BIANCO", "SPORLOTTI"), "https://images.vivino.com/thumbs/pCcTqC7MTCW8iNfSoQvVvw_pb_x960.png"),
+    (("ASSISI ROSSO", "SPORTOLOTTI"), "https://images.vivino.com/thumbs/oYV6V-_0QoOlDVHdIJEJ1w_pb_300x300.png"),
+    (("MONTEFALCO ROSSO", "SCIACCADIAVOLI"), "https://cdn.shoplightspeed.com/shops/635650/files/73913458/scacciadiavoli-montefalco-rosso-2023.jpg"),
+    (("SAGRANTINO", "COLPETRONE"), "https://viaswine.com/wp-content/uploads/Sagrantino-Memoira-2013-304x640.png"),
+    (("SAGRANTINO", "PAOLO BEA"), "https://enotecaproperzio.gumlet.io/media/catalog/product/cache/1/image/400x600/9df78eab33525d08d6e5fb8d27136e95/3/6/2ca28c12f6505c7960c6ed394bd040eb/sagrantino-di-montefalco-vigna-pagliaro-paolo-bea-2017-0-75-lt.png"),
+    (("EST EST EST", "FALESCO"), "https://media.liquormax.com/eq4rxnkvcouvc1anfqqhe/falesco-est.png"),
+    (("FRASCATI", "PALLAVICINI"), "https://wineonlinedelivery.com/cdn/shop/files/SGPF558136.png?v=1730013856"),
+    (("BELLONE", "CAST. GIGLIO"), "https://www.saq.com/media/catalog/product/1/5/15521626-1_1763753288.png?optimize=high&fit=bounds&height=&width=&format=jpeg"),
+    (("CESANESE DEL PIGLIO", "CORTE DEI PAPI"), "https://viaswine.com/wp-content/uploads/7893-colle-ticchio-cesanese-del-piglio-docg-304x640.png"),
+    (("PETIT VERDOT", "CASALE DEL GIGLIO*"), "https://www.casaledelgiglio.it/wp-content/uploads/PETIT_VERDOT.png"),
+    (("CESANESE SUPERIORE", "DAMIANO CIOLLI*"), "https://www.bernabei.it/ARTICOLI/L_8262.png"),
+    (("SYRAH, L'ARCO", "OMINA ROMANA"), "https://images.vivino.com/thumbs/W9O9TosvQb2H08XShDr2qg_pb_x600.png"),
+    (("BARBARESCO", "PAESI TUOI"), "https://winesfromitaly.com/cdn/shop/files/Barbaresco_2021_La_Casa_in_Collina_by_Vite_Colte_in_Piedmont.png?v=1750093779"),
+    (("BARBARESCO", "CASCINA VANO* MGA: CANOVA"), "https://images.vivino.com/thumbs/X7829nB-TSK7BbOnVfWbUw_pb_600x600.png"),
+    (("BARBARESCO", "CASCINA VANO*"), "https://images.vivino.com/thumbs/X7829nB-TSK7BbOnVfWbUw_pb_600x600.png"),
+    (("BARBARESCO", "ALBINO ROCCA OVELO MGA: LORETO"), "https://images.vivino.com/thumbs/rMsGknH1SRi4kh3dWw3HWA_pb_x960.png"),
+    (("BARBARESCO", "ALBINO ROCCA OVELO"), "https://images.vivino.com/thumbs/rMsGknH1SRi4kh3dWw3HWA_pb_x960.png"),
+    (("BAROLO", "PAESI TUOI"), "https://images.vivino.com/thumbs/hR3mUTw4R66PavKlUhCGAw_pb_x960.png"),
+    (("ASTI TM", "MARCALBERTO"), "https://enoteca-sprezzatura.nl/wp-content/uploads/2025/12/Productafbeeldingen-2-300x300.png"),
+    (("ASTI", "MARCALBERTO"), "https://enoteca-sprezzatura.nl/wp-content/uploads/2025/12/Productafbeeldingen-2-300x300.png"),
+    (("MOSCATO D'ASTI 375ML", "NIVOLE"), "https://www.kobrandwineandspirits.com/wp-content/uploads/2012/01/mic_nivole_moscato_dasti_btl_720px.png"),
+    (("BRACHETTO", "COCCHI"), "https://cityhive-production-cdn.cityhive.net/products/5ec8319c48c6ee28e8d5c481/large.png"),
+    (("MOSCATO D'ASTI", "DEL NIDO"), "https://cityhive-prod-cdn.cityhive.net/product_details/690131bfc66c4c2637dceeb2/primary_image/large.png?sig=e985a23c3282f691d03df869d8e80852e345f58e59ad6de953782614b52b9ebf"),
+    (("ASTI SPUMANTE", "VILLA ROSA"), "https://sml-uncorked.com/cdn/shop/products/8a2dad60df4180c20fe2996e65682f7d_750x.png?v=1633381423"),
+    (("BARBERA", "RATTI"), "https://www.ratti.com/wp-content/uploads/barbera-d-asti-battaglione.png"),
+    (("BARABERA D'ASTI", "RATTI"), "https://www.ratti.com/wp-content/uploads/barbera-d-asti-battaglione.png"),
+    (("GRIGNOLINO D'ASTI", "FRANCO ROERO"), "https://images.vivino.com/thumbs/1JbCEN50RgGoI4KsP6XXVg_pl_375x500.png"),
+    (("ARNEIS", "MONTEBERTOTTO"), "https://winebow-files.s3.amazonaws.com/public/2025-08/Neive-Montebertotto-Langhe-Arneis-web.png?VersionId=KO.K7ohGY.2TVre65KA4pCdfzMN6NX4T"),
+    (("NEBBIOLO", "CLARE"), "https://www.winedispensary.com/cdn/shop/files/G.D.Vajra_ClareJ.C._LangheNebbiolo_Piedmont_Italy_ce6e9ff9-06dd-46f9-87a7-01528fcdb57a.png?v=1747239882&width=1920"),
+    (("DOLCETTO DOGLIANI", "SAN LUIGI"), "https://images.vivino.com/thumbs/AM6qDRhwRnOrzpE0hcnhMQ_pl_480x640.png"),
+    (("RUCHÉ", "BAVA"), "https://www.liquorcave.com/cdn/shop/files/BavaRucheDiCastagnoleMonferatto750Ml_1000x1000.png?v=1735744092"),
+    (("GAVI DI GAVI", "BROGLIA"), "https://cdn.shoplightspeed.com/shops/653786/files/71749827/1652x2313x2/gavi-di-gavi-docg-la-meirana-2023-broglia.jpg"),
+    (("TIMORASSO", "MASSA*"), "https://www.liquorcave.com/cdn/shop/files/Vigneti-Massa-_E2_80_98Derthona-Timorasso-2017.png?v=1734626727"),
+    (("LESSONA", "COLOMBERA"), "https://images.vivino.com/thumbs/4sdFfxWISIuWyzIydIXLJA_pb_x960.png"),
+    (("GHEMME", "CHIOSSO"), "https://images.vivino.com/thumbs/KJ6z-mXFTaCjcC9m8cM9Ug_pb_x600.png"),
+    (("BOCA", "CARLONE"), "https://www.saratogawine.com/wp-content/uploads/2025/03/1ac18ef-126x500.png"),
+    (("BARBERA NIZZA RISV", "GARESIO"), "https://cityhive-production-cdn.cityhive.net/product_details/689f9ad88357dd6045d3041e/primary_image/large.png?sig=289dcdd08401eab9fba12ec43dd2bd5de06c475fe635ff6954db5b24c51fe409"),
+    (("GATTINARA", "TRAVAGLINI"), "https://cityhive-production-cdn.cityhive.net/product_details/689f9ad88357dd6045d3041e/primary_image/large.png?sig=289dcdd08401eab9fba12ec43dd2bd5de06c475fe635ff6954db5b24c51fe409"),
+    (("BAROLO", "BOSIO"), "https://images.vivino.com/thumbs/R2KR-SVnQwCOiz5kTuEorg_pb_x600.png"),
+    (("BAROLO", "GUIDOBONO MGA: LE COSTE MONFORTE"), "https://d3p3oepuk3k14u.cloudfront.net/img/article/w34592-guidobono-le-coste-di-monforte-barolo-2020-20240918073729_lg.png"),
+    (("BAROLO", "CA VIOLA"), "https://www.bottlesandcases.com/images/sites/bottlesandcases/labels/ca-viola-caviot-barolo_1.jpg"),
+    (("BAROLO", "BRICCO MAIOLICA"), "https://images.vivino.com/thumbs/qVigxyn1Sp-wEv2UAHBzqw_pb_x600.png"),
+    (("MORESCO", "GAJA*"), "https://www.totalwine.com/dynamic/x1000,sq/images/20116750/20116750-1-fr.png"),
+    (("BAROLO", "RATTI MARCENASCO"), "https://images.commerce7.com/maze-row/images/large/ratti-marcenasco-2020-bottle-shot-1724948192659.png"),
+    (("BAROLO", "LA SPINETTA GARETTI*"), "https://www.la-spinetta.com/wp-content/uploads/2025/01/la-spinetta-barolo-garretti.png"),
+    (("BARBARESCO", "LANO, MGA: ROCCHE MASSALUPO*"), "https://images.vivino.com/thumbs/_0KsiUJUT0qT5kzPbvPqdw_pb_x960.png"),
+    (("BAROLO", "VIETTI CASTIGLIONE"), "https://www.lebendigeweine.de/wp-content/uploads/2025/03/vietti-barolo-docg-castiglione-2020-1500ml-magnum_2_square_e2d3e46c.png"),
+    (("BAROLO", "VIBERTI BUON PADRE"), "https://images.vivino.com/thumbs/MOqjjL9mQbSY5t2M__mxQw_pl_375x500.png"),
+    (("BAROLO", "BORGOGNO"), "https://www.borgogno.com/wp-content/uploads/2018/06/baroloriserva-1.png"),
+    (("BAROLO", "BRUNA GRIMALDI MGA: BADARINA"), "https://perrineswine.com/cdn/shop/products/IMG_0017_a7d27c81-97cf-4993-8f1f-a83fb367817d.png?v=1692039813&width=480"),
+    (("BAROLO", "OLIVERO MGA: BRICCO AMBROGIO"), "https://images.vivino.com/thumbs/k2NPASuPRN-kbK7ON6vQGQ_pb_600x600.png"),
+    (("CAREMA", "FERRANDO"), "https://buywinenow.com/wp-content/uploads/2025/01/Luigi-Ferrando-Carema-Etichetta-Bianca-2020-768x1024.png"),
+    (("BAROLO", "MICHELE CHIARLO MGA: CEREQUIO"), "https://www.kobrandwineandspirits.com/wp-content/uploads/2012/01/mic_cerequio_barolo_btl-720px.png"),
+    (("BAROLO", "PODERI ALDO CONTERNO MGA: BUSSIA*"), "https://cdn.shopify.com/s/files/1/1504/5726/files/CONBRG153.webp?v=1748338599&width=200"),
+    (("BAROLO", "BENI DI BASTIOLI MGA: BOSCARETO*"), "https://pbi.nyc3.digitaloceanspaces.com/images/barolo-docg-briccolina-750ml-image_hero.height-650.png"),
+    (("BAROLO", "ELVIO COGNO MGA: RAVERA*"), "https://www.saratogawine.com/wp-content/uploads/2024/01/2da4970.png"),
+    (("BAROLO", "PIO CESARE MGA: ORNATO"), "https://mmdusa.b-cdn.net/assets/uploads/bottleshots/_large/Pio-Cesare-ORNATO-2018-7483-1763493148.png"),
+    (("BAROLO", "PIO CESARE MGA: MOSCONI"), "https://www.piocesare.it/wp-content/uploads/barolo-mosconi-pio-cesare.png"),
+    (("BAROLO", "RATTI MGA: ROCCHE ANNUNZIATA"), "https://www.ratti.com/wp-content/uploads/barolo-rocche-annunziata.png"),
+    (("BAROLO", "MARCHESI DI BAROLO MGA: SARMASSA"), "https://cdn.vinissimus.com/img/unsafe/p385x/plain/local:///prfmtgrande/vi/mbsar16_anv800.png"),
+    (("BAROLO, BOVIO 3 LITER", "BOVIO"), "https://www.saratogawine.com/wp-content/uploads/2024/01/c1ad46f-276x1024.png"),
+    (("BARBARESCO", "GAJA"), "https://static.millesima.com/s3/attachements/h1000px/G210.png"),
+    (("BARBARESCO", "GAJA MGA: COSTA RUSSI"), "https://westgarthwines.com/cdn/shop/files/gaja-costa-russi-barbaresco-docg-piedmont-italy-1099722_240x.png?v=1719408765"),
+    (("AMARONE", "MONTE ZOVO"), "https://www.montezovo.com/wp-content/uploads/2022/10/sa-solin-amarone-collezione-storica-bottiglia-2022.png"),
+    (("AMARONE", "SPERI*"), "https://www.speri.com/wp-content/uploads/2018/10/Speri_bianco_trasparente_Amarone2019-1.png"),
+    (("AMARONE", "ALLEGRINI"), "https://allegrini.it/wp-content/uploads/2025/09/amarone-classico-allegrini.png"),
+    (("VALPOLICELLA", "DAL FORNO*"), "https://static.millesima.com/s3/attachements/h1000px/J2199.png"),
+    (("GLERA EXTRA DRY", "MONGARDA*"), "https://images.vivino.com/thumbs/e20Zdqw5TQe7p0QcpARaUw_pb_600x600.png"),
+    (("MILLESIMATO SOAVE VINTAGE BRUT", "TAMELLINI*"), "https://marcdegrazia.com/wp-content/uploads/2021/07/bottle_tamellini_millesimato.png"),
+    (("SOAVE BRUT MILLESIMATO", "TAMELLINI"), "https://marcdegrazia.com/wp-content/uploads/2021/07/bottle_tamellini_soave.png"),
+    (("PROSECCO SUI LEVITI", "BORTOLETTI"), "https://buywinenow.com/wp-content/uploads/2025/01/Gregoletto-Prosecco-Sui-Lieviti-2022.png"),
+    (("PROSECCO SUPERIORE 375 ML", "SANTA MARGHERITA"), "https://ludwigsfinewine.com/cdn/shop/files/santamargueritaprosecco_grande.png?v=1769297782"),
+    (("PROSECCO SUPERIORE", "NINO FRANCO"), "https://cdn.shopify.com/s/files/1/0044/7165/2425/files/nino-franco-rustico-prosecco-jpg.png?v=1731193648"),
+    (("VALPOLICELLA RISERVA", "BUGLIONI"), "https://images.vivino.com/thumbs/YZqy2D4QTMuVbXRP6ZEwzg_pb_x960.png"),
+    (("VALPOLICELLA RISERVA", "BUGLIONI*"), "https://images.vivino.com/thumbs/YZqy2D4QTMuVbXRP6ZEwzg_pb_x960.png"),
+    (("BARDOLINO CLASSICO", "CASETTO"), "https://www.agricolacasetto.it/assets/images/49/original/bardolino-superiore.png"),
+    (("CHIARETTO SPUMANTE", "CASETTO"), "https://www.agricolacasetto.it/assets/images/60/original/pinot-grigio.png"),
+    (("SOAVE LA ROCCA", "PIEROPAN*"), "https://www.totalwine.com/dynamic/x1000,sq/images/93757750/93757750-1-fr.png"),
+    (("SOAVE SUPERIORE", "PIEROPAN*"), "https://www.totalwine.com/dynamic/x1000,sq/images/93757750/93757750-1-fr.png"),
+    (("VALPOLICELLA", "EDERLE*"), "https://grancaffelaquila.com/cdn/shop/files/ValpolicellaEderle_394x.jpg?v=1686958238"),
+    (("RIPASSO (BABY AMARONE)", "MONTE ZOVO"), "https://images.vivino.com/thumbs/Kh2CTuIETL660vEmShyyjQ_pb_x960.png"),
+    (("CABERNET", "DUGAL"), "https://thewinetime.de/cdn/shop/files/Ca_de_Rocchi-DUGALCABERNETSAUVIGNONMERLOTIGPv_530x@2x.png?v=1710097014"),
+    (("RIPASSO (BABY AMARONE)", "TOMASSI"), "https://www.tommasi.com/wp-content/uploads/2020/11/RIPASSO-2020.png"),
+    (("RABOSO RABIA", "ITALO CESCON"), "https://images.vivino.com/thumbs/tbQ4LK6iSpq-aN6Nqg-V6w_pb_x600.png"),
+]
+
+def main():
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(base, "data", "wines.json")
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    key_to_url = {k: v for k, v in UPDATES}
+    updated = 0
+    for wine in data["wines"]:
+        key = (wine.get("wine_name"), wine.get("wine_producer"))
+        if key in key_to_url:
+            wine["bottle_image_url"] = key_to_url[key]
+            updated += 1
+
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    print(f"Updated {updated} bottle_image_url entries in data/wines.json")
+
+if __name__ == "__main__":
+    main()
